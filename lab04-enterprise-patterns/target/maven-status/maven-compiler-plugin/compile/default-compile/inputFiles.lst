@@ -1,0 +1,9 @@
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/PremiumRule.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/YoungDriverSurchargeRule.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/BaseMultiplierRule.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/MultiPolicyDiscountRule.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/modern/PolicyServiceClient.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/PremiumCalculator.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/LoyaltyDiscountRule.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/HighRiskHomeSurchargeRule.java
+/Users/ashutosh/Downloads/labs/lab04-enterprise-patterns/src/main/java/com/training/legacy/PricingConstants.java

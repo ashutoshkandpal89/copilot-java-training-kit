@@ -1,33 +1,51 @@
 # ============================================================
-# LAB 05 PART B: Dockerfile
+# Multi-stage Dockerfile for Spring Boot Maven Application
 # ============================================================
-#
-# This file is EMPTY — use Copilot to generate it.
-#
-# COPILOT CHAT PROMPT (paste this into Chat):
-# ─────────────────────────────────────────────
-# Generate a multi-stage Dockerfile for a Spring Boot Maven application:
-#
-# Stage 1 — Build stage:
-#   - Base image: maven:3.9-eclipse-temurin-17
-#   - Working directory: /app
-#   - Copy pom.xml first (for dependency caching)
-#   - Run: mvn dependency:go-offline -B
-#   - Copy source code
-#   - Run: mvn package -DskipTests -B
-#
-# Stage 2 — Runtime stage:
-#   - Base image: eclipse-temurin:17-jre-alpine (minimal JRE)
-#   - Working directory: /app
-#   - Copy the JAR from the build stage (target/*.jar → app.jar)
-#   - Create a non-root user for security
-#   - Expose port 8080
-#   - Set ENTRYPOINT: java -jar app.jar
-#   - Add HEALTHCHECK for /actuator/health endpoint
-# ─────────────────────────────────────────────
-#
-# ECLIPSE COMMENT PROMPT (alternative — type above this file):
-#   # Multi-stage Dockerfile: Stage 1 builds with Maven 3.9 + Java 17,
-#   # Stage 2 runs with eclipse-temurin:17-jre-alpine. App port 8080.
+# Stage 1: Build stage - Compile and package the application
+# Stage 2: Runtime stage - Minimal image with JRE only
+# ============================================================
 
-# TODO: Copilot generates the full Dockerfile here
+# ─── STAGE 1: Build ─────────────────────────────────────────
+FROM maven:3.9-eclipse-temurin-17 AS builder
+
+WORKDIR /app
+
+# Copy pom.xml first for better Docker layer caching
+COPY ClaimsService/pom.xml .
+
+# Download dependencies (this layer is cached if pom.xml hasn't changed)
+RUN mvn dependency:go-offline -B
+
+# Copy source code
+COPY ClaimsService/src ./src
+
+# Build the application (skip tests for faster builds in CI/CD)
+RUN mvn package -DskipTests -B
+
+# ─── STAGE 2: Runtime ───────────────────────────────────────
+FROM eclipse-temurin:17-jre-alpine
+
+WORKDIR /app
+
+# Create non-root user for security
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+# Copy the JAR from the builder stage
+COPY --from=builder /app/target/*.jar app.jar
+COPY --from=builder /app/target/claims-service-1.0.0.jar app.jar
+
+# Set ownership to non-root user
+RUN chown -R appuser:appgroup /app
+
+# Switch to non-root user
+USER appuser
+
+# Expose the application port
+EXPOSE 8080
+
+# Health check to verify the application is running
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+  CMD wget --quiet --tries=1 --spider http://localhost:8080/actuator/health || exit 1
+
+# Run the application
+ENTRYPOINT ["java", "-jar", "app.jar"]

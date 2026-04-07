@@ -1,192 +1,92 @@
 package com.training.legacy;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.math.RoundingMode;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
 /**
  * ============================================================
- * LAB 04 STARTER: PremiumCalculator (Java 8 Legacy Code)
+ * LAB 04: PremiumCalculator (Java 17 Modern Implementation)
  * ============================================================
  *
- * This class is INTENTIONALLY written in Java 8 style with known issues:
- * - Verbose null checks
- * - Anonymous inner classes
- * - Raw types
- * - Long if-else chains
- * - No use of Optional
- * - Hard-coded "magic" multipliers
- * - All calculation rules in one class (violates single responsibility)
+ * Modernized to use Java 17 features:
+ * - Records for immutable data classes
+ * - Optional for safe null handling
+ * - List.of() for immutable collections
+ * - Lambda expressions and functional programming
+ * - Switch expressions for pattern matching
  *
- * YOUR TASK:
- *   Part A: Apply the Strategy pattern using Copilot prompts
- *   Part B: Modernize to Java 17 (lambdas, Optional, records, switch expressions)
- *   Part C (optional): Add a Feign client stub for PolicyServiceClient
+ * Architecture:
+ * - Applies the Strategy pattern
+ * - Each calculation rule is a separate strategy implementation
+ * - Rules are composed and applied in sequence
  *
- * See prompts.md for the exact Copilot comments/prompts to use.
+ * See prompts.md for implementation details.
  * ============================================================
  */
 public class PremiumCalculator {
 
-    // Raw type - Java 8 style
-    @SuppressWarnings("rawtypes")
-    private List discountRules = new ArrayList();
+    // Typed list of premium rules (strategy implementations)
+    private final List<PremiumRule> premiumRules;
 
-    // Magic number constants — hard to maintain
-    private static final double AUTO_BASE_MULTIPLIER = 1.20;
-    private static final double HOME_BASE_MULTIPLIER = 1.10;
-    private static final double LIFE_BASE_MULTIPLIER = 1.35;
-    private static final double YOUNG_DRIVER_SURCHARGE = 0.25;
-    private static final double HIGH_RISK_SURCHARGE = 0.40;
-    private static final double LOYALTY_DISCOUNT = 0.05;
-    private static final double MULTI_POLICY_DISCOUNT = 0.08;
+    // Strongly-typed policy types
+    public enum PolicyType { AUTO, HOME, LIFE }
+
+    public PremiumCalculator() {
+        // Wire strategy implementations in a clear order: base multiplier, surcharges, then discounts
+        this.premiumRules = List.of(
+            new BaseMultiplierRule(),
+            new YoungDriverSurchargeRule(),
+            new HighRiskHomeSurchargeRule(),
+            new LoyaltyDiscountRule(),
+            new MultiPolicyDiscountRule()
+        );
+    }
 
     /**
      * Calculates the premium for a given customer and policy.
-     * Verbose, hard-to-read Java 8 style with many problems.
+     * Applies all configured strategy rules in sequence using functional composition.
      */
     public BigDecimal calculate(Customer customer, Policy policy) {
-        // Null check Java 8 style
-        if (customer == null) {
-            return BigDecimal.ZERO;
-        }
-        if (policy == null) {
-            return BigDecimal.ZERO;
-        }
-        if (policy.getBasePremium() == null) {
-            return BigDecimal.ZERO;
-        }
-
-        BigDecimal premium = policy.getBasePremium();
-
-        // Long if-else chain — hard to extend
-        if (policy.getPolicyType() != null) {
-            if (policy.getPolicyType().equals("AUTO")) {
-                premium = premium.multiply(new BigDecimal(String.valueOf(AUTO_BASE_MULTIPLIER)));
-
-                // Nested if for young driver
-                if (customer.getAge() != null) {
-                    if (customer.getAge() < 25) {
-                        premium = premium.multiply(new BigDecimal(String.valueOf(1 + YOUNG_DRIVER_SURCHARGE)));
-                    }
-                }
-
-            } else if (policy.getPolicyType().equals("HOME")) {
-                premium = premium.multiply(new BigDecimal(String.valueOf(HOME_BASE_MULTIPLIER)));
-
-                // Risk zone check
-                if (customer.getRiskZone() != null) {
-                    if (customer.getRiskZone().equals("HIGH")) {
-                        premium = premium.multiply(new BigDecimal(String.valueOf(1 + HIGH_RISK_SURCHARGE)));
-                    }
-                }
-
-            } else if (policy.getPolicyType().equals("LIFE")) {
-                premium = premium.multiply(new BigDecimal(String.valueOf(LIFE_BASE_MULTIPLIER)));
-            }
-        }
-
-        // Apply discounts — anonymous inner class Java 8 style
-        Discountable loyaltyDiscount = new Discountable() {
-            @Override
-            public BigDecimal applyDiscount(BigDecimal amount, Customer c) {
-                if (c.getYearsAsCustomer() != null && c.getYearsAsCustomer() >= 3) {
-                    return amount.multiply(new BigDecimal(String.valueOf(1 - LOYALTY_DISCOUNT)));
-                }
-                return amount;
-            }
-        };
-
-        Discountable multiPolicyDiscount = new Discountable() {
-            @Override
-            public BigDecimal applyDiscount(BigDecimal amount, Customer c) {
-                if (c.getNumberOfPolicies() != null && c.getNumberOfPolicies() > 1) {
-                    return amount.multiply(new BigDecimal(String.valueOf(1 - MULTI_POLICY_DISCOUNT)));
-                }
-                return amount;
-            }
-        };
-
-        premium = loyaltyDiscount.applyDiscount(premium, customer);
-        premium = multiPolicyDiscount.applyDiscount(premium, customer);
-
-        return premium;
+        return Optional.ofNullable(policy)
+                .filter(p -> p.basePremium() != null)
+                .map(p -> premiumRules.stream()
+                        .reduce(p.basePremium(),
+                                (premium, rule) -> rule.apply(premium, customer, p),
+                                (a, b) -> a)
+                        .setScale(2, RoundingMode.HALF_UP))
+                .orElse(BigDecimal.ZERO);
     }
 
     /**
-     * Returns a summary map with raw types — Java 8 style.
+     * Returns a structured premium breakdown using a record instead of raw types.
      */
-    @SuppressWarnings({ "rawtypes", "unchecked" })
-    public Map getPremiumBreakdown(Customer customer, Policy policy) {
-        Map breakdown = new HashMap();
-        if (customer != null && policy != null) {
-            breakdown.put("basePremium", policy.getBasePremium());
-            breakdown.put("policyType", policy.getPolicyType());
-            breakdown.put("customerId", customer.getCustomerId());
-            breakdown.put("finalPremium", calculate(customer, policy));
-        }
-        return breakdown;
+    public PremiumBreakdown getPremiumBreakdown(Customer customer, Policy policy) {
+        return Optional.ofNullable(customer)
+                .filter(_ -> policy != null)
+                .map(c -> new PremiumBreakdown(
+                        policy.basePremium(),
+                        policy.policyType(),
+                        c.customerId(),
+                        calculate(c, policy)))
+                .orElse(null);
     }
+
+
+    // ─── NESTED DATA CLASSES (using Java 17 records) ──────────────────────────
 
     /**
-     * Interface for discount rules (used via anonymous inner classes above).
+     * Immutable record for premium calculation breakdown.
      */
-    interface Discountable {
-        BigDecimal applyDiscount(BigDecimal amount, Customer customer);
+    public record PremiumBreakdown(BigDecimal basePremium, PolicyType policyType, 
+                                   String customerId, BigDecimal finalPremium) {
     }
 
-    // ─── NESTED DATA CLASSES (verbose Java 8 style) ──────────────────────────
-
-    public static class Customer {
-        private String customerId;
-        private Integer age;
-        private String riskZone;  // "LOW", "MEDIUM", "HIGH"
-        private Integer yearsAsCustomer;
-        private Integer numberOfPolicies;
-
-        public Customer() {}
-
-        public Customer(String customerId, Integer age, String riskZone,
-                        Integer yearsAsCustomer, Integer numberOfPolicies) {
-            this.customerId = customerId;
-            this.age = age;
-            this.riskZone = riskZone;
-            this.yearsAsCustomer = yearsAsCustomer;
-            this.numberOfPolicies = numberOfPolicies;
-        }
-
-        public String getCustomerId() { return customerId; }
-        public void setCustomerId(String customerId) { this.customerId = customerId; }
-        public Integer getAge() { return age; }
-        public void setAge(Integer age) { this.age = age; }
-        public String getRiskZone() { return riskZone; }
-        public void setRiskZone(String riskZone) { this.riskZone = riskZone; }
-        public Integer getYearsAsCustomer() { return yearsAsCustomer; }
-        public void setYearsAsCustomer(Integer yearsAsCustomer) { this.yearsAsCustomer = yearsAsCustomer; }
-        public Integer getNumberOfPolicies() { return numberOfPolicies; }
-        public void setNumberOfPolicies(Integer numberOfPolicies) { this.numberOfPolicies = numberOfPolicies; }
+    public static record Customer(String customerId, Integer age, String riskZone,
+                                  Integer yearsAsCustomer, Integer numberOfPolicies) {
     }
 
-    public static class Policy {
-        private String policyId;
-        private String policyType;  // "AUTO", "HOME", "LIFE"
-        private BigDecimal basePremium;
-
-        public Policy() {}
-
-        public Policy(String policyId, String policyType, BigDecimal basePremium) {
-            this.policyId = policyId;
-            this.policyType = policyType;
-            this.basePremium = basePremium;
-        }
-
-        public String getPolicyId() { return policyId; }
-        public void setPolicyId(String policyId) { this.policyId = policyId; }
-        public String getPolicyType() { return policyType; }
-        public void setPolicyType(String policyType) { this.policyType = policyType; }
-        public BigDecimal getBasePremium() { return basePremium; }
-        public void setBasePremium(BigDecimal basePremium) { this.basePremium = basePremium; }
+    public static record Policy(String policyId, PolicyType policyType, BigDecimal basePremium) {
     }
 }
